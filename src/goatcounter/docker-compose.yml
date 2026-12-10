@@ -1,0 +1,112 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official GoatCounter image
+    # (arp242/goatcounter on Docker Hub, the
+    # author's own image), version-pinned to
+    # the 2.7.0 tag for amd64 and arm64
+    # (verified from the registry index), not
+    # latest. GoatCounter is a privacy-
+    # friendly web analytics server: the
+    # dashboard, the /count pageview endpoint
+    # and the count.js script are all served
+    # from this one HTTP port in a single
+    # container, with an embedded SQLite
+    # database in the TOS data folder, so no
+    # external database is needed (verified
+    # live). This is the open-source server
+    # (modified EUPL-1.2; count.js is ISC),
+    # not the hosted goatcounter.com service.
+    image: arp242/goatcounter:2.7.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    volumes:
+      # The TOS data folder holds the SQLite
+      # database (db.sqlite3: sites, users
+      # and every recorded pageview). An empty
+      # folder is safe: first start creates the
+      # database and shows the setup wizard
+      # (verified live). Keep the folder
+      # private: it holds your analytics data
+      # and account password hashes.
+      - /Volume1/DockerAppData/__APP_ID__/data:/home/goatcounter/goatcounter-data
+    # HTTP port only (8080 inside the
+    # container, GoatCounter's own port):
+    # dashboard, /count endpoint and
+    # count.js are served from this one port.
+    # The image also exposes 80/443 for its
+    # optional TLS/ACME mode, which is not
+    # used here and not published. Tracked
+    # pages must be able to reach this port,
+    # so on a NAS this mainly measures sites
+    # on your LAN (see the .lang).
+    ports:
+      - "18218:8080"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    # user: "0:0" is DELIBERATE, same shape as
+    # Centrifugo / Pyroscope. The image runs
+    # as the goatcounter user by design and
+    # has no setup step that chowns the data
+    # folder. A TOS data folder created
+    # root-owned would therefore make the
+    # SQLite database unwritable and the
+    # container would fail on first boot.
+    # Running as root only affects file
+    # ownership inside the mounted data
+    # folder.
+    user: "0:0"
+    # The image entrypoint is the goatcounter
+    # binary; serve with automatic database
+    # migrations (the image default), plain
+    # HTTP on 8080 (no TLS/ACME: a NAS address
+    # is not known at packaging time and must
+    # not need a domain or a certificate to
+    # start), the SQLite database pinned
+    # inside the data folder, and the public
+    # port set to the published host port so
+    # generated URLs carry it. No credential
+    # is packaged and no fixed secret exists:
+    # on first start the setup wizard asks
+    # you to create the first site and admin
+    # account (email + password), so do it
+    # immediately after installing -- until
+    # then, anyone who can reach the port
+    # could claim the instance (see the
+    # .lang, disclosed in all 26 languages).
+    # Leave the wizard's domain (vhost) field
+    # empty unless you really point a domain
+    # at this NAS: with a single site,
+    # GoatCounter serves it on any host,
+    # including the NAS IP address (verified
+    # live). The tracking snippet shown in
+    # the dashboard assumes a domain, so for
+    # LAN use point data-goatcounter at
+    # http://<NAS address>:18218/count and
+    # load count.js from the same address,
+    # with allow_local enabled for LAN pages
+    # (see the .lang). Everything runs over
+    # plain HTTP without encryption --
+    # trusted LAN only, never expose it to
+    # the internet (see the .lang).
+    command: ["serve", "-automigrate", "-listen=:8080", "-tls=http", "-db=sqlite+/home/goatcounter/goatcounter-data/db.sqlite3", "-public-port=18218"]
+    healthcheck:
+      # /status probe with wget (present in
+      # the Alpine image): it answers once
+      # the server is up, even before the
+      # first site is created. Proxy variables
+      # are unset first so the probe always
+      # goes directly to loopback. Verified
+      # live: exit 0 against the running
+      # server, exit 1 against a wrong port.
+      test: ["CMD-SHELL", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; wget -q -O /dev/null http://127.0.0.1:8080/status"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+x-app-meta:
+  web:
+    port: 18218
+    protocol: http
