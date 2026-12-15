@@ -21,15 +21,15 @@ services:
     image: arp242/goatcounter:2.7.0
     container_name: __APP_ID__
     restart: unless-stopped
+    # The TOS data folder holds the SQLite
+    # database (db.sqlite3: sites, users
+    # and every recorded pageview). An empty
+    # folder is safe: first start creates the
+    # database and shows the setup wizard
+    # (verified live). Keep the folder
+    # private: it holds your analytics data
+    # and account password hashes.
     volumes:
-      # The TOS data folder holds the SQLite
-      # database (db.sqlite3: sites, users
-      # and every recorded pageview). An empty
-      # folder is safe: first start creates the
-      # database and shows the setup wizard
-      # (verified live). Keep the folder
-      # private: it holds your analytics data
-      # and account password hashes.
       - /Volume1/DockerAppData/__APP_ID__/data:/home/goatcounter/goatcounter-data
     # HTTP port only (8080 inside the
     # container, GoatCounter's own port):
@@ -45,18 +45,15 @@ services:
       - "18218:8080"
     environment:
       - TZ=${TZ:-Asia/Shanghai}
-    # user: "0:0" is DELIBERATE, same shape as
-    # Centrifugo / Pyroscope. The image runs
-    # as the goatcounter user by design and
-    # has no setup step that chowns the data
-    # folder. A TOS data folder created
-    # root-owned would therefore make the
-    # SQLite database unwritable and the
-    # container would fail on first boot.
-    # Running as root only affects file
-    # ownership inside the mounted data
-    # folder.
-    user: "0:0"
+    # V1 fix 2026-12-14: the image runs as the
+    # goatcounter user by design and has no setup
+    # step that chowns the data folder. The TOS
+    # installer chowns the data folder to this user,
+    # so the SQLite database stays writable without
+    # root. Boot check must confirm the image default
+    # user (registry lookup was blocked by the egress
+    # proxy at conversion time).
+    user: "goatcounter"
     # The image entrypoint is the goatcounter
     # binary; serve with automatic database
     # migrations (the image default), plain
